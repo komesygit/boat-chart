@@ -629,7 +629,7 @@ function setFollow(f){ follow=f; $("centre").classList.toggle("show",!f && !!las
 map.on("dragstart",()=>setFollow(false));
 $("rotbtn").onclick=()=>{ headUp=!headUp; try{ localStorage.setItem(STORE+".north",headUp?"0":"1"); }catch(e){} showRot(); render(); };
 showRot();
-function goFollow(){ setFollow(true); if(last) map.setView(followCentre(),navZoom()); else fitRoute(); }
+function goFollow(){ setFollow(true); if(last){ map.setView([last.lat,last.lon],navZoom(),{animate:false}); map.setView(followCentre(),navZoom(),{animate:false}); } else fitRoute(); }
 $("centre").onclick=goFollow;
 $("mCentre").onclick=()=>{ $("moreSheet").classList.remove("show"); goFollow(); };
 // heading up: keep the boat in the lower part of the screen so more water ahead shows
@@ -654,7 +654,7 @@ function onPos(p){
   if(!me){me=L.marker(pt,{icon:meIcon,zIndexOffset:1000,interactive:false}).addTo(map);accCircle=L.circle(pt,{radius:c.accuracy,weight:1,fillOpacity:.08,interactive:false}).addTo(map);}
   me.setLatLng(pt);accCircle.setLatLng(pt).setRadius(c.accuracy);
   if(headUp && cogS!=null && (sogS||0)>1.5) map.setBearing(HUP_SIGN*cogS);
-  if(first) map.setView(followCentre(),navZoom(),{animate:false});
+  if(first){ map.setView([last.lat,last.lon],navZoom(),{animate:false}); map.setView(followCentre(),navZoom(),{animate:false}); } // followCentre works at the current zoom, so zoom in first
   else if(follow) map.panTo(followCentre(),{animate:true});
   // record: every 5 s, or 15 m, whichever first; skip poor fixes
   const lt=S.track[S.track.length-1];
