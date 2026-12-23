@@ -494,7 +494,15 @@ const BRX = [];
     else { g.clr=null; g.dat=null; }
     const nm=g.parts.find(b=>b.n); let name=nm?nm.n:"";
     if(!name){ let bd=500; for(const m of MARKS) if(/bridge/i.test(m.name)){ const d=hav(g.at,[m.lat,m.lon]); if(d<bd){bd=d;name=m.name;} } }
-    g.name=name||"Bridge"; } })();
+    g.name=name||"Bridge"; }
+  // the listed bridges (MSQ map: name, height above HAT) complete the chart's lines, which often carry no name or no datum; both known: the lower height
+  for(const x of CX.bx||[]){ LEGS.forEach((lg,li)=>{ let best=null;
+      for(let k=lg.a;k<lg.b;k++){ const pj=project([x[1],x[2]],ROUTE[k],ROUTE[k+1]); if(pj.d<40 && (!best||pj.d<best.d)) best={...pj,k}; }
+      if(!best) return; const cum=CUM[best.k]+best.t*(CUM[best.k+1]-CUM[best.k]); let g=BRX.find(o=>o.leg===li && Math.abs(o.cum-cum)<60);
+      if(!g){ if(!x[0]) return; g={cum,leg:li,at:[x[1],x[2]],parts:[],clr:null,dat:null,name:x[0]}; BRX.push(g); }
+      if(x[0]) g.name=x[0];
+      if(x[4]==="HAT" && x[3]!=null){ g.clr = g.dat==="HAT" && g.clr!=null ? Math.min(g.clr,x[3]) : x[3]; g.dat="HAT"; } }); }
+  BRX.sort((p,q)=>p.cum-q.cum); })();
 // charted rocks within 60 m of the line, called out from 300 m before like the bridges
 const RKX=[]; LEGS.forEach((lg,li)=>{ for(const [n,lat,lon] of CX.lm||[]) if(/rock/i.test(n)){ let best=null;
     for(let k=lg.a;k<lg.b;k++){ const pj=project([lat,lon],ROUTE[k],ROUTE[k+1]); if(pj.d<60 && (!best||pj.d<best.d)) best={...pj,k}; }
