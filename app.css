@@ -12,3 +12,7 @@
 .nosignal .leaflet-tile-pane{display:none}
 #jobList em{font-style:normal;font-size:12px;background:#a78bfa;color:#0b1622;border-radius:99px;padding:2px 8px;margin-left:4px;white-space:nowrap}
 @media(max-width:380px){.strip i{font-size:9.5px;letter-spacing:0}}
+.hn,.sn{background:none;border:0}
+.hn span,.sn span{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;font-weight:700;font-size:11px;color:#fff;text-shadow:0 0 2px #000,0 0 3px #000}
+.sn span{font-size:12px;font-style:italic;color:#fde68a;}
+.lightchart .hn span{color:#0b1622;text-shadow:0 0 2px #fff,0 0 3px #fff}.lightchart .sn span{color:#7c2d12;text-shadow:0 0 2px #fff,0 0 3px #fff}

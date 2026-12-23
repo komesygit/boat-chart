@@ -289,17 +289,20 @@ const osm = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{ma
 const BASES = {"Satellite":esri,"Official chart (AHO)":aho,"Street map":osm};
 // the official chart over the satellite, recoloured (owner's pick, 7 Oct 2026): land one flat colour so the suburbs
 // disappear, water under 2 m at low tide a light blue wash, drying banks a paler, stronger blue, deep water left as the photo
-const PAL = {land:[58,62,58,235], shallow:[120,180,235,75], dry:[200,230,252,150]};
+const PAL = {land:[58,62,58,235], shallow:[120,180,235,75], dry:[200,230,252,150], canal:[150,170,185,55]}; // canal: water with no depths on the official chart
 const near3 = (r,g,b,R,G,B,t) => Math.abs(r-R)+Math.abs(g-G)+Math.abs(b-B)<t;
 const AhoOverlay = L.GridLayer.extend({createTile(c,done){
   const t=document.createElement("canvas"), sz=this.getTileSize(), k=L.Browser.retina?2:1; t.width=sz.x*k; t.height=sz.y*k; t.style.width=sz.x+"px"; t.style.height=sz.y+"px";
   const img=new Image(); img.crossOrigin="anonymous";
-  img.onload=()=>{ const g=t.getContext("2d"); g.drawImage(img,0,0,t.width,t.height);
+  // WETMASK (boat-chart-app/shell/app.js): canals the official chart paints as land, from MSQ's maps, so the drop-off canals are not blacked out
+  img.onload=async()=>{ let wet=null; try{ wet=window.WETMASK?await window.WETMASK(c,t.width,t.height):null; }catch(e){}
+    const g=t.getContext("2d"); g.drawImage(img,0,0,t.width,t.height);
     try{ const d=g.getImageData(0,0,t.width,t.height), a=d.data;
       for(let i=0;i<a.length;i+=4){ const r=a[i],gg=a[i+1],b=a[i+2]; let o=null;
         if(near3(r,gg,b,206,197,138,40)||near3(r,gg,b,193,184,129,25)||near3(r,gg,b,154,147,103,25)) o=PAL.land;
         else if(near3(r,gg,b,130,189,255,30)) o=PAL.shallow;
         else if(near3(r,gg,b,120,183,150,35)) o=PAL.dry;
+        if(o===PAL.land && wet && wet[i/4]) o=PAL.canal;
         if(!o) a[i+3]=0; else { a[i]=o[0]; a[i+1]=o[1]; a[i+2]=o[2]; a[i+3]=o[3]; } }
       g.putImageData(d,0,0); }catch(e){}
     done(null,t); };
