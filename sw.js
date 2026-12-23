@@ -1,5 +1,5 @@
 // Keeps the app, every job and the offline chart on the phone. Never keeps Esri, AHO or street map tiles: their terms do not allow it (LICENCES.md).
-const V="boatchart-c2f9d95773", FILES=["addr.json", "app.css", "app.js", "base.json", "icon-180.png", "icon-192.png", "icon-512.png", "index.html", "jobs/bundall-runaway.json", "jobs/capri-coomera.json", "jobs/index.json", "jobs/latest.json", "lib/leaflet-rotate-src.js", "lib/leaflet.min.css", "lib/leaflet.min.js", "manifest.webmanifest"];
+const V="boatchart-91ec408c8d", FILES=["addr.json", "app.css", "app.js", "base.json", "icon-180.png", "icon-192.png", "icon-512.png", "index.html", "jobs/bundall-runaway.json", "jobs/capri-coomera.json", "jobs/index.json", "jobs/latest.json", "lib/leaflet-rotate-src.js", "lib/leaflet.min.css", "lib/leaflet.min.js", "manifest.webmanifest"];
 self.addEventListener("install",e=>e.waitUntil(caches.open(V).then(c=>c.addAll(FILES.map(f=>new Request(f,{cache:"reload"})))).then(()=>self.skipWaiting())));
 self.addEventListener("activate",e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith("boatchart-")&&x!==V).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
 self.addEventListener("fetch",e=>{ const u=new URL(e.request.url); if(e.request.method!=="GET"||u.origin!==location.origin) return;

@@ -70,9 +70,11 @@ button:active{filter:brightness(1.3)}
 .me svg{width:40px;height:40px}
 /* zoomed out (whole job on screen): beacons and marks stay, drawn small so the route still reads (owner, 7 Oct 2026:
    'where are all the beacons gone'); the map is lightened so the overview is not near-black */
-.z14 .bk svg{width:20px;height:20px;margin:7px}.z13 .bk svg{width:11px;height:11px;margin:11.5px}
-.z14 .om svg{width:16px;height:21px;margin:7px 6px}.z13 .om svg{width:10px;height:13px;margin:11px 9px}
-.z13 .hl,.z14 .hl,.z13 .lmk{display:none}.z13 .pl span{font-size:11px!important}
+/* his words, Thu 24 Dec 2026: "The markers should shrink when I zoom out". --mk (marks) and --ml (labels) follow the zoom, set in zoomClass */
+.bk svg,.om svg{scale:var(--mk,1)}
+.hl{width:calc(52px*var(--mk,1))!important;height:calc(52px*var(--mk,1))!important;margin:calc(-26px*var(--mk,1)) 0 0 calc(-26px*var(--mk,1))!important}
+.stopicon div{scale:var(--ml,1);transform-origin:0 0}.goal .ring,.goal .dot{scale:var(--ml,1)}.goal .lbl{scale:var(--ml,1);transform-origin:0 70px}
+.z13 .hl,.z14 .hl,.z13 .lmk,.z14 .lmk{display:none}.z13 .pl span{font-size:11px!important}
 .z13 .sat,.z14 .sat{filter:saturate(.75) brightness(1.05)}.z13 .ahoOv,.z14 .ahoOv{opacity:.5}
 /* sheets */
 .sheet{position:fixed;inset:0;z-index:2000;background:var(--bg);overflow:auto;padding:calc(14px + env(safe-area-inset-top)) 14px calc(20px + env(safe-area-inset-bottom));display:none;-webkit-user-select:text;user-select:text}
@@ -289,7 +291,7 @@ const osm = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{ma
 const BASES = {"Satellite":esri,"Official chart (AHO)":aho,"Street map":osm};
 // the official chart over the satellite, recoloured (owner's pick, 7 Oct 2026): land one flat colour so the suburbs
 // disappear, water under 2 m at low tide a light blue wash, drying banks a paler, stronger blue, deep water left as the photo
-const PAL = {land:[58,62,58,235], shallow:[120,180,235,75], dry:[200,230,252,150], canal:[150,170,185,55]}; // canal: water with no depths on the official chart
+const PAL = {land:[58,62,58,235], shallow:[120,180,235,75], dry:[200,230,252,150], canal:[58,140,205,135], bank:[205,232,250,235]}; // canal: water with no depths on the official chart; bank: its edge (his "the canals should be clearer", Thu 24 Dec 2026)
 const near3 = (r,g,b,R,G,B,t) => Math.abs(r-R)+Math.abs(g-G)+Math.abs(b-B)<t;
 const AhoOverlay = L.GridLayer.extend({createTile(c,done){
   const t=document.createElement("canvas"), sz=this.getTileSize(), k=L.Browser.retina?2:1; t.width=sz.x*k; t.height=sz.y*k; t.style.width=sz.x+"px"; t.style.height=sz.y+"px";
@@ -302,7 +304,7 @@ const AhoOverlay = L.GridLayer.extend({createTile(c,done){
         if(near3(r,gg,b,206,197,138,40)||near3(r,gg,b,193,184,129,25)||near3(r,gg,b,154,147,103,25)) o=PAL.land;
         else if(near3(r,gg,b,130,189,255,30)) o=PAL.shallow;
         else if(near3(r,gg,b,120,183,150,35)) o=PAL.dry;
-        if(o===PAL.land && wet && wet[i/4]) o=PAL.canal;
+        if(wet && ((o===PAL.land && wet[i/4]) || (o===PAL.shallow && wet[i/4]===2))){ const n=i/4, W=t.width, x=n%W, e=k; o = c.z>14 && ((x>=e&&!wet[n-e])||(x<W-e&&!wet[n+e])||(n>=e*W&&!wet[n-e*W])||(n+e*W<wet.length&&!wet[n+e*W])) ? PAL.bank : PAL.canal; }
         if(!o) a[i+3]=0; else { a[i]=o[0]; a[i+1]=o[1]; a[i+2]=o[2]; a[i+3]=o[3]; } }
       g.putImageData(d,0,0); }catch(e){}
     done(null,t); };
@@ -456,7 +458,12 @@ function nudgeLabels(){ const W=window.innerWidth; if(!map.hasLayer(nameLayer)) 
     let r=sp.getBoundingClientRect();
     if(r.right>0 && r.left<W && r.width<W-16){ const dx=r.left<8 ? 8-r.left : r.right>W-8 ? W-8-r.right : 0; if(dx){ sp.style.marginLeft=dx+"px"; r=sp.getBoundingClientRect(); } }
     sp.style.visibility = hud.some(h=>r.left<h.right && r.right>h.left && r.top<h.bottom && r.bottom>h.top) ? "hidden" : ""; }); }
-function zoomClass(){ const z=map.getZoom(), c=map.getContainer().classList; c.toggle("z13",z<13); c.toggle("z14",z>=13&&z<14);
+let mkAt=null;
+function markSize(){ const z=Math.round(map.getZoom()*4)/4; if(z===mkAt) return; mkAt=z; const s=map.getContainer().style;
+  const mk=Math.max(.15,Math.min(1,Math.pow(.7,17-z))); s.setProperty("--mk",mk.toFixed(3)); s.setProperty("--ml",Math.max(.6,Math.min(1,Math.pow(.92,17-z))).toFixed(3)); // a beacon is 34 px at zoom 17, 17 at 15, 8 at 13, 6 at 12
+  worksLayer.eachLayer(l=>{ if(l.setRadius) l.setRadius(Math.max(2,6*mk)); }); }
+map.on("zoom",markSize);
+function zoomClass(){ markSize(); const z=map.getZoom(), c=map.getContainer().classList; c.toggle("z13",z<13); c.toggle("z14",z>=13&&z<14);
   if(z<14) map.removeLayer(flowLayer); else if(overOn("Tide flow arrows (estimated)")) { flowLayer.addTo(map); routeFront(); } flowTag(); }
 map.on("zoomend",zoomClass);
 map.on("moveend zoomend rotate",nudgeLabels);

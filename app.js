@@ -6,7 +6,7 @@
   // which pixels of a square are water on MSQ's maps (its water colours are the only ones bluer than they are red)
   window.WETMASK=async(c,w,h)=>{ if(!PACK){ early=true; return null; } const d=Math.max(0,c.z-16), n=1<<d, s=PACK[(c.z-d)+"/"+(c.x>>d)+"/"+(c.y>>d)]; if(!s) return null;
     const im=new Image(); im.src="data:image/png;base64,"+s; await im.decode(); const cv=document.createElement("canvas"); cv.width=w; cv.height=h; const g=cv.getContext("2d",{willReadFrequently:true}), q=256/n;
-    g.drawImage(im,(c.x%n)*q,(c.y%n)*q,q,q,0,0,w,h); const p=g.getImageData(0,0,w,h).data, o=new Uint8Array(w*h); for(let i=0;i<o.length;i++) o[i]=p[i*4+3]>200 && p[i*4+2]>p[i*4]+4?1:0; return o; };
+    g.drawImage(im,(c.x%n)*q,(c.y%n)*q,q,q,0,0,w,h); const p=g.getImageData(0,0,w,h).data, o=new Uint8Array(w*h); for(let i=0;i<o.length;i++) o[i]=p[i*4+3]>200 && p[i*4+2]>p[i*4]+4?(p[i*4]<131?2:1):0; return o; };
   fetch("base.json").then(r=>r.json()).then(p=>{ PACK=p; wait.splice(0).forEach(f=>f()); if(early) ahoOver.redraw(); }).catch(()=>{});
   const pane=map.createPane("offline", map.getPane("tilePane").parentNode); pane.style.zIndex=150; pane.style.pointerEvents="none";
   const Off=L.GridLayer.extend({createTile(c,done){ const im=document.createElement("img"); im.alt="";
@@ -24,7 +24,7 @@
   // ---------- no signal ----------
   // One small satellite picture is asked for, fresh. No answer in 6 seconds counts as no signal, so a weak signal does too. While there is none the
   // online pictures are hidden, stored squares included: the two charts use opposite colours for deep and shallow and must never mix.
-  const tag=document.createElement("div"); tag.id="offtag"; tag.innerHTML="<b>No signal: offline chart</b><br>White is deepest, darker blue is shallow"; document.body.appendChild(tag);
+  const tag=document.createElement("div"); tag.id="offtag"; tag.innerHTML="<b>No signal: offline chart</b><br>White deepest, darker blue shallow. Canals: no depths"; document.body.appendChild(tag);
   let bad=0, dead=!navigator.onLine, asking=false;
   const probe=()=>{ if(asking) return; if(!navigator.onLine){ set(true); return; } asking=true; const c=new AbortController(), t=setTimeout(()=>c.abort(),6000);
     fetch(esri._url.replace("{z}",11).replace("{y}",1188).replace("{x}",1896),{mode:"no-cors",cache:"no-store",signal:c.signal}).then(()=>{ bad=0; const was=dead; set(false); if(was) esri.redraw(); }).catch(()=>set(true)).finally(()=>{ clearTimeout(t); asking=false; }); };
