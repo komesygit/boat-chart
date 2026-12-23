@@ -2,8 +2,8 @@
 
 ## What this repo is
 
-A phone chart page for boat jobs (see README.md). `index.html` is built by `chart.py page` from the
-quoter's template and zone data; edit those, not this file. The page holds no job details.
+A phone chart page for boat jobs (see README.md). The whole page is built by
+`boat-chart-app/build_app.py --store boatchart.v1` in the private quoter project; edit there, not here. Job files in `jobs/` are public.
 
 ## No AI attribution
 

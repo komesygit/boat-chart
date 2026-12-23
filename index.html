@@ -6,7 +6,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0b1622">
 <title>Boat Chart</title>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<meta name="robots" content="noindex"><meta name="apple-mobile-web-app-title" content="Boat Chart"><meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="lib/leaflet.min.css">
 <style>
 :root{--bg:#0b1622;--ink:#fff;--mute:#9fb3c8;--ok:#15803d;--warn:#d97706;--bad:#dc2626;--panel:rgba(8,20,32,.93);--btn:#16405f}
 *{box-sizing:border-box}
@@ -38,6 +40,7 @@ button:active{filter:brightness(1.3)}
 .cn small{font-size:11px;font-weight:600;letter-spacing:.04em;opacity:.8}
 @keyframes fade{0%,100%{opacity:1}50%{opacity:.45}}
 #topc{left:50%;transform:translateX(-50%);top:calc(10px + env(safe-area-inset-top));display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none}
+#rock{display:none;background:#b45309;color:#fff;font-size:14px;font-weight:900;padding:5px 11px;border-radius:99px;white-space:nowrap}#rock.show{display:block}
 .br{display:none;width:150px;border-radius:12px;padding:6px 6px 7px;text-align:center;background:rgba(8,20,32,.6);font-weight:700;line-height:1.15}
 .br.show{display:block}
 .br .n{font-size:10px;letter-spacing:.05em;opacity:.85;white-space:normal;line-height:1.2}.br .h{font-size:19px;font-weight:900;white-space:nowrap}
@@ -102,7 +105,7 @@ textarea{width:100%;height:90px;font:13px monospace;background:#081a2b;color:var
 <div id="map"></div>
 <div class="hud cn l" id="chipL"></div>
 <div class="hud cn r" id="chipR"></div>
-<div class="hud" id="topc"><div class="br" id="bridge"></div><div id="zone"></div></div>
+<div class="hud" id="topc"><div class="br" id="bridge"></div><div id="rock"></div><div id="zone"></div></div>
 <div class="hud" id="wind"></div>
 <div class="hud" id="flowtag"></div>
 <button class="hud" id="centre">Follow me</button>
@@ -162,7 +165,7 @@ textarea{width:100%;height:90px;font:13px monospace;background:#081a2b;color:var
   <div class="row"><button id="endJob" style="background:#7f1d1d">Clear this job's track and stamps</button></div>
   <h2 style="margin-top:22px">Job</h2>
   <p class="mute" id="jobInfo"></p>
-  <p class="mute">To load another job, open the link made by the quoter.</p>
+  <p class="mute">To change job: More, then Jobs.</p>
 </div>
 
 <div class="sheet" id="dirSheet">
@@ -182,8 +185,8 @@ textarea{width:100%;height:90px;font:13px monospace;background:#081a2b;color:var
   <div class="row"><button id="closeLay">Back to chart</button></div>
 </div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/leaflet-rotate@0.2.8/dist/leaflet-rotate-src.js"></script>
+<script src="lib/leaflet.min.js"></script>
+<script src="lib/leaflet-rotate-src.js"></script>
 <script>
 "use strict";
 // ---------- data built into the page ----------
@@ -248,7 +251,7 @@ let S = load(); // {job, track:[[t,lat,lon,sogKn,acc]], stamps:[{t,l,lat,lon,s}]
     const id = job.id || (job.n+"|"+job.d);
     if(!S.job){ S.job=job; }
     else if((S.job.id||S.job.n+"|"+S.job.d)!==id){
-      if(S.track && S.track.length && !confirm("Load the job \""+job.n+"\"? This clears the track and stamps of \""+(S.job?S.job.n:"the last job")+"\" from this phone.")) return;
+      if(((S.track&&S.track.length)||(S.stamps&&S.stamps.length)) && !confirm("Load the job \""+job.n+"\"? This clears the track and stamps of \""+(S.job?S.job.n:"the last job")+"\" from this phone.")) return;
       S = {job, track:[], stamps:[]};
     } else S.job = job;
     save();
@@ -362,8 +365,11 @@ if(JOB){
     const pts = decodePoly(lg.p); const a0 = Math.max(0, ROUTE.length-1);
     const line=L.polyline(chaikin(pts),{color:"#c084fc",weight:5,opacity:.8,lineJoin:"round",lineCap:"round",smoothFactor:1.5,dashArray:lg.k==="tow"?"10 8":null,interactive:false}).addTo(routeLayer);
     LEGLINES.push({line,k:lg.k});
-    for(const p of pts){ if(ROUTE.length){const last=ROUTE[ROUTE.length-1];if(last[0]===p[0]&&last[1]===p[1])continue;
-        CUM.push(CUM[CUM.length-1]+hav(last,p));} else CUM.push(0); ROUTE.push(p); }
+    // a point every 30 m or less: progress, beacon boxes and depth look at the nearest POINT, and went blank on long straights (780 m of the
+    // Broadwater on the Thu 24 Dec 2026 job) when the planned points were far apart
+    for(const p of pts){ if(!ROUTE.length){ CUM.push(0); ROUTE.push(p); continue; }
+      const a=ROUTE[ROUTE.length-1]; if(a[0]===p[0]&&a[1]===p[1]) continue; const n=Math.ceil(hav(a,p)/30);
+      for(let q=1;q<=n;q++){ const c=q===n?p:[a[0]+(p[0]-a[0])*q/n,a[1]+(p[1]-a[1])*q/n]; CUM.push(CUM[CUM.length-1]+hav(ROUTE[ROUTE.length-1],c)); ROUTE.push(c); } }
     LEGS.push({k:lg.k, a:a0, b:ROUTE.length-1});
   }
   let from = 0;
@@ -489,6 +495,13 @@ const BRX = [];
     const nm=g.parts.find(b=>b.n); let name=nm?nm.n:"";
     if(!name){ let bd=500; for(const m of MARKS) if(/bridge/i.test(m.name)){ const d=hav(g.at,[m.lat,m.lon]); if(d<bd){bd=d;name=m.name;} } }
     g.name=name||"Bridge"; } })();
+// charted rocks within 60 m of the line, called out from 300 m before like the bridges
+const RKX=[]; LEGS.forEach((lg,li)=>{ for(const [n,lat,lon] of CX.lm||[]) if(/rock/i.test(n)){ let best=null;
+    for(let k=lg.a;k<lg.b;k++){ const pj=project([lat,lon],ROUTE[k],ROUTE[k+1]); if(pj.d<60 && (!best||pj.d<best.d)) best={...pj,k}; }
+    if(best) RKX.push({leg:li, off:Math.round(best.d), side:best.side>0?"left":"right", cum:CUM[best.k]+best.t*(CUM[best.k+1]-CUM[best.k])}); } });
+function showRock(pr, bc){ const el=$("rock"); let g=null;
+  if(pr && pr.off<250){ const li=legOf(pr.i); for(const r of RKX) if(r.leg===li && r.cum>bc-10 && r.cum-bc<=300 && (!g||r.cum<g.cum)) g=r; }
+  el.className=g?"show":""; el.textContent=g?"ROCK "+chipDist(Math.max(0,g.cum-bc))+", "+g.side+" of line":""; window.ROCKBOX=g&&{d:Math.round(g.cum-bc),side:g.side}; }
 function showBridge(pr, bc, td){
   const el=$("bridge"); let g=null;
   if(pr && pr.off<250 && BRX.length){ const li=legOf(pr.i); g=BRX.find(x=>x.leg===li && x.cum>bc-5 && x.cum-bc<=1000); }
@@ -723,12 +736,16 @@ function routeProgress(){
   const [b0,bd0]=pick(floorI,ROUTE.length-1);
   if(b0<0) return null;
   const near=k=>k>=floorI && D[k]<=bd0+300;
+  // first pass by here, then the closest point of that pass (taking its first point put distances up to 300 m out before the first stamp)
+  const closest=(k,ok)=>{ let m=D[k],e=k; while(e<ROUTE.length && ok(e)){ m=Math.min(m,D[e]); e++; } while(D[k]>m+10) k++; return k; };
   if(cogS!=null && (sogS||0)>2){
     const along=k=>{ const k2=Math.min(k+1,ROUTE.length-1), k1=k2-1; if(k1<0) return false;
       const d=Math.abs(((bearing(ROUTE[k1],ROUTE[k2])-cogS+540)%360)-180); return d<70; };
-    for(let k=floorI;k<ROUTE.length;k++) if(near(k) && along(k)){ progressIdx=k; return {i:k,off:D[k]}; }
+    // only a pass that comes about as close as the best one: at a river bend an earlier reach 280 m off was being taken
+    let m=1e12; for(let k=floorI;k<ROUTE.length;k++) if(near(k) && along(k)) m=Math.min(m,D[k]);
+    for(let k=floorI;k<ROUTE.length;k++) if(near(k) && along(k) && D[k]<=m+80){ const c=closest(k,q=>near(q)&&along(q)); progressIdx=c; return {i:c,off:D[c]}; }
   }
-  for(let k=floorI;k<ROUTE.length;k++) if(k>=floorI && D[k]<=bd0+150){ progressIdx=k; return {i:k,off:D[k]}; }
+  for(let k=floorI;k<ROUTE.length;k++) if(k>=floorI && D[k]<=bd0+150){ const c=closest(k,q=>D[q]<=bd0+150); progressIdx=c; return {i:c,off:D[c]}; }
   progressIdx=b0; return {i:b0,off:bd0};
 }
 // where the boat is along the route, in metres, between the planned points either side of the nearest one
@@ -757,7 +774,7 @@ function render(){
   else { ze.className=""; ze.textContent=last?"Open water":""; }
   // the leg you are on in purple
   if(JOB && LEGS.length){ if(pr && pr.off<1000) showLeg(legOf(pr.i)); else if(!last) showLeg(-1); }
-  showChips(pr, bc); showBridge(pr, bc, td); drawFlow();
+  showChips(pr, bc); showBridge(pr, bc, td); showRock(pr, bc); drawFlow();
   if(wind) drawWind();
   if(me){ const svg=me.getElement()&&me.getElement().querySelector("svg"); if(svg) svg.style.transform="rotate("+((cogS||0)+ARROW_SIGN*(map.getBearing?map.getBearing():0))+"deg)"; }
   // heading line: where the boat will be in 2 minutes at this speed and course
@@ -882,5 +899,7 @@ $("cTd").onclick=()=>{ const now=Date.now()/1000, td=tideAt(Date.now(), last?las
 setInterval(render,30000);
 render();
 </script>
+<link rel="stylesheet" href="app.css">
+<script src="app.js"></script>
 </body>
 </html>
