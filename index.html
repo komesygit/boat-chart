@@ -660,7 +660,7 @@ function setFollow(f){ follow=f; $("centre").classList.toggle("show",!f && !!las
 map.on("dragstart",()=>setFollow(false));
 $("rotbtn").onclick=()=>{ headUp=!headUp; try{ localStorage.setItem(STORE+".north",headUp?"0":"1"); }catch(e){} showRot(); render(); };
 showRot();
-function goFollow(){ setFollow(true); if(last){ map.setView([last.lat,last.lon],navZoom(),{animate:false}); map.setView(followCentre(),navZoom(),{animate:false}); } else fitRoute(); }
+function goFollow(){ setFollow(true); if(last){ map.setView([last.lat,last.lon],navZoom(),{animate:false}); map.setView(followCentre(),navZoom(),{animate:false}); } else { startGps(); $("gpsst").textContent="GPS WAITING"; } }      // no position yet: ask for one (it used to show the whole route and say nothing)
 $("centre").onclick=goFollow;
 $("mCentre").onclick=()=>{ $("moreSheet").classList.remove("show"); goFollow(); };
 // heading up: keep the boat in the lower part of the screen so more water ahead shows
@@ -680,7 +680,7 @@ function onPos(p){
     if(sog==null && dt>0) sog=d/dt*KN; if(cog==null && d>5) cog=bearing([last.lat,last.lon],pt);}
   sogS = sog==null?sogS:(sogS==null?sog:sogS*.3+sog*.7);
   if(cog!=null && (sogS||0)>1.5) cogS=cog;
-  const first=!last;
+  const first=!last; fixAt=Date.now();
   last={t,lat:pt[0],lon:pt[1],acc:c.accuracy};
   if(!me){me=L.marker(pt,{icon:meIcon,zIndexOffset:1000,interactive:false}).addTo(map);accCircle=L.circle(pt,{radius:c.accuracy,weight:1,fillOpacity:.08,interactive:false}).addTo(map);}
   me.setLatLng(pt);accCircle.setLatLng(pt).setRadius(c.accuracy);
@@ -705,7 +705,14 @@ function startGps(){
   keepAwake();
 }
 async function keepAwake(){try{if("wakeLock" in navigator && (!wake||wake.released)) wake=await navigator.wakeLock.request("screen");}catch(e){}}
-document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){ if(S.started) startGps(); keepAwake(); save();} else save();});
+// An iPhone can stop sending positions while another app is open or the screen is locked, and the old watch never wakes (his "Why isn't follow my position
+// working", Thu 24 Dec 2026). So: a new watch on every return to the page, and whenever nothing has come for 20 seconds.
+let fixAt=0, askedAt=0;
+function freshGps(){ if(watchId==null && !S.started) return; if(watchId!=null) navigator.geolocation.clearWatch(watchId); watchId=null; askedAt=Date.now(); startGps(); }
+const gpsLost=()=>last && fixAt && Date.now()-fixAt>20000;
+setInterval(()=>{ if(document.visibilityState!=="visible") return; if(gpsLost()){ render(); if(Date.now()-askedAt>20000) freshGps(); } },5000);
+window.addEventListener("pageshow",e=>{ if(e.persisted) freshGps(); });
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){ freshGps(); keepAwake(); save();} else save();});
 window.addEventListener("pagehide",save);
 
 // ---------- wind at the boat: Open-Meteo forecast model, refreshed every 10 minutes ----------
@@ -775,7 +782,7 @@ function render(){
   const td = tideAt(Date.now(), last ? last.lat : null);
   // knots
   $("sog").textContent = sogS==null?"-":sogS.toFixed(sogS<10?1:0);
-  $("gpsst").textContent = !last ? gpsText.toUpperCase() : (last.acc>30 ? "KNOTS, GPS "+Math.round(last.acc)+" m" : "KNOTS");
+  $("gpsst").textContent = !last ? gpsText.toUpperCase() : gpsLost() ? "GPS LOST "+hhmm(last.t).toUpperCase() : (last.acc>30 ? "KNOTS, GPS "+Math.round(last.acc)+" m" : "KNOTS");
   // depth now
   const cd = chartDepth(pr, bc), dEl=$("depth"), dc=$("cDp"); dc.className="";
   if(cd==null || !td){ dEl.textContent="-"; $("depthCap").textContent = !last ? "DEPTH NOW" : cd===null ? "DEPTH, NOT CHARTED" : !td ? "DEPTH, NO TIDE" : "DEPTH, OFF ROUTE"; }
