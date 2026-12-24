@@ -34,6 +34,33 @@
   function light(){ const plain=pref.base==="Offline chart (MSQ)"; tag.classList.toggle("show",dead||plain); tag.firstChild.textContent=dead?"No signal: offline chart":"Offline chart"; document.body.classList.toggle("lightchart",dead||plain); document.body.classList.toggle("nosignal",dead); }
   light();
 
+  // ---------- ETA button (his "add an eta if I press it on the main screen", Thu 24 Dec 2026) ----------
+  // On the line: distance along the line. Off it (he took the Labrador side): distance by water, from a map of how far every bit of water is from the stop,
+  // worked out once from MSQ's shapes at zoom 14 (about 8 m squares, dry banks left out). Speed: made good over the last 3 minutes, so tide is in it as it is now.
+  const eb=document.createElement("button"); eb.className="hud"; eb.id="etabtn"; eb.textContent="ETA"; const ec=document.createElement("div"); ec.className="hud"; ec.id="etacard"; document.body.append(eb,ec);
+  let etaOn=false, etaStop=-1, field=null, busy=false; const seen=[];
+  const place=()=>{ const h=parseFloat($("centre").style.bottom)||180; eb.style.bottom=(h+48)+"px"; ec.style.bottom=(h-10)+"px"; }; setInterval(()=>{ place(); if(last && (!seen.length||seen[seen.length-1][0]!==last.t)) seen.push([last.t,last.lat,last.lon]); while(seen.length && Date.now()-seen[0][0]>180000) seen.shift(); if(etaOn) showEta(); },1000); place();
+  const defaultStop=()=>{ let i=STOPS.findIndex(s=>/drop/i.test(s.n)); if(i<0) i=STOPS.length-1; const n=S.stamps.reduce((m,s)=>s.s!=null?Math.max(m,s.s):m,-1); return Math.min(STOPS.length-1,Math.max(i,n+1)); };
+  const G=14, N14=256*Math.pow(2,G), gx=lo=>Math.floor((lo+180)/360*N14), gy=la=>Math.floor((1-Math.asinh(Math.tan(la*Math.PI/180))/Math.PI)/2*N14);
+  async function makeField(i){ const s=STOPS[i], P=ROUTE.concat([[last.lat,last.lon]]), X=P.map(p=>gx(p[1])>>8), Y=P.map(p=>gy(p[0])>>8), x0=Math.min(...X), x1=Math.max(...X), y0=Math.min(...Y), y1=Math.max(...Y), w=(x1-x0+1)*256, h=(y1-y0+1)*256;
+    if(w*h>12e6) return null; const wet=new Uint8Array(w*h);
+    for(let ty=y0;ty<=y1;ty++) for(let tx=x0;tx<=x1;tx++){ const m=await window.WETMASK({x:tx,y:ty,z:G},256,256); if(m) for(let r=0;r<256;r++) for(let c=0;c<256;c++) if(m[r*256+c]) wet[((ty-y0)*256+r)*w+(tx-x0)*256+c]=1; }
+    const D=new Int32Array(w*h).fill(-1), B=[[],[],[],[],[],[],[],[]], sx=gx(s.lon)-x0*256, sy=gy(s.lat)-y0*256; let b=-1, bd=1e9;
+    for(let dy=-12;dy<=12;dy++) for(let dx=-12;dx<=12;dx++){ const x=sx+dx,y=sy+dy; if(x<1||y<1||x>=w-1||y>=h-1) continue; const q=dx*dx+dy*dy; if(wet[y*w+x] && q<bd){ bd=q; b=y*w+x; } } if(b<0) return null;
+    const done=new Uint8Array(w*h); D[b]=0; B[0].push(b); let left=1; for(let c=0;left;c++){ const L=B[c&7]; B[c&7]=[]; for(const n of L){ left--; if(done[n]||D[n]!==c) continue; done[n]=1; const x=n%w; if(x<1||x>=w-1||n<w||n>=w*(h-1)) continue;
+      for(const [o,v] of [[-1,5],[1,5],[-w,5],[w,5],[-w-1,7],[-w+1,7],[w-1,7],[w+1,7]]){ const q=n+o; if(!wet[q]||done[q]) continue; if(D[q]<0||c+v<D[q]){ D[q]=c+v; B[(c+v)&7].push(q); left++; } } } }
+    return {i,D,w,h,x0:x0*256,y0:y0*256}; }
+  function byWater(){ if(!field||field.i!==etaStop) return null; const x=gx(last.lon)-field.x0, y=gy(last.lat)-field.y0; let v=-1, bd=1e9;
+    for(let dy=-12;dy<=12;dy++) for(let dx=-12;dx<=12;dx++){ const a=x+dx,b=y+dy; if(a<0||b<0||a>=field.w||b>=field.h) continue; const d=field.D[b*field.w+a], q=dx*dx+dy*dy; if(d>=0&&q<bd){ bd=q; v=d; } }
+    return v<0?null:(v/5+Math.sqrt(bd))*40075016.686*Math.cos(last.lat*Math.PI/180)/N14; }
+  function madeGood(){ if(seen.length>1){ const A=seen[0], Z=seen[seen.length-1], dt=(Z[0]-A[0])/1000; if(dt>=40){ let d=0, p=A; for(const q of seen) if(q[0]-p[0]>=10000){ d+=hav([p[1],p[2]],[q[1],q[2]]); p=q; } const u=(p[0]-A[0])/1000; if(u>=30) return [d/u*1.94384,Math.round(u/60)]; } } return [sogS||0,0]; }
+  function showEta(){ if(!JOB||!STOPS.length){ ec.textContent="No job open"; return; } const s=STOPS[etaStop], top="<small>"+esc(s.n)+(STOPS.length>1?" (tap to change)":"")+"</small>"; if(!last){ ec.innerHTML=top+"<b>Waiting for GPS</b>"; return; }
+    const pr=routeProgress(); let m=null, how="along the line"; if(pr&&pr.off<=80&&s.cum>=boatCum(pr)) m=s.cum-boatCum(pr); else { how="by water"; m=byWater(); if(m==null){ ec.innerHTML=top+"<b>Working it out</b>"; if(!busy&&(!field||field.i!==etaStop)){ busy=true; const i=etaStop; setTimeout(()=>makeField(i).then(f=>{ field=f||{i,D:new Int32Array(0),w:0,h:0,x0:0,y0:0}; }).catch(()=>{}).finally(()=>{ busy=false; }),30); } else if(field&&field.i===etaStop) ec.innerHTML=top+"<b>Too far off to say</b>"; return; } }
+    const [v,mins]=madeGood(), t=(m/1000).toFixed(1)+" km "+how; if(v<0.4){ ec.innerHTML=top+"<b>Stopped</b><small>"+t+"</small>"; return; }
+    const left=m/(v/1.94384), hrs=Math.floor(left/3600), mn=Math.round(left/60)%60; ec.innerHTML=top+"<b>"+hhmm(Date.now()+left*1000)+"</b><small>"+(hrs?hrs+" h ":"")+mn+" min, "+(m/1000).toFixed(1)+" km, if you hold "+v.toFixed(1)+" kn</small>"; }
+  eb.onclick=()=>{ etaOn=!etaOn; if(etaOn&&etaStop<0&&STOPS.length) etaStop=defaultStop(); if(etaOn&&!last) startGps(); eb.classList.toggle("on",etaOn); ec.classList.toggle("show",etaOn); showEta(); };
+  ec.onclick=()=>{ etaStop=(etaStop+1)%STOPS.length; showEta(); };
+
   // ---------- house numbers and street names on the water (his ask, Thu 24 Dec 2026), from zoom 17, no signal needed ----------
   const houses=L.layerGroup(), HN="House numbers"; OVER[HN]=houses; let ADDR=null, drawn=""; const hp=map.createPane("houses", map.getPane("markerPane").parentNode); hp.style.zIndex=450; hp.style.pointerEvents="none";
   fetch("addr.json").then(r=>r.json()).then(j=>{ ADDR=j; showHouses(); }).catch(()=>{}); if(overOn(HN)) houses.addTo(map);
